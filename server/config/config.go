@@ -247,6 +247,9 @@ type ProxyConfig struct {
 	// the proxy are logged.
 	AccessLog log.AccessLogConfig `json:"access_log" yaml:"access_log"`
 
+	// H2C enables HTTP/2 Cleartext (h2c) support.
+	H2C bool `json:"h2c" yaml:"h2c"`
+
 	Auth auth.Config `json:"auth" yaml:"auth"`
 
 	HTTP HTTPConfig `json:"http" yaml:"http"`
@@ -303,6 +306,14 @@ advertise address of '10.26.104.14:8000'.`,
 		c.Timeout,
 		`
 Timeout when forwarding incoming requests to the upstream.`,
+	)
+
+	fs.BoolVar(
+		&c.H2C,
+		"proxy.h2c",
+		c.H2C,
+		`
+Whether to enable HTTP/2 Cleartext (h2c) support.`,
 	)
 
 	c.AccessLog.RegisterFlags(fs, "proxy")

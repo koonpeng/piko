@@ -9,6 +9,7 @@ type options struct {
 	join       []string
 	authConfig auth.Config
 	tls        bool
+	h2c        bool
 	logger     log.Logger
 }
 
@@ -47,6 +48,17 @@ func (o tlsOption) apply(opts *options) {
 // WithTLS configures the node ports to use TLS.
 func WithTLS(tls bool) Option {
 	return tlsOption(tls)
+}
+
+type h2cOption bool
+
+func (o h2cOption) apply(opts *options) {
+	opts.h2c = bool(o)
+}
+
+// WithH2C configures the node to use H2C.
+func WithH2C(h2c bool) Option {
+	return h2cOption(h2c)
 }
 
 type loggerOption struct {

@@ -12,6 +12,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
+	"golang.org/x/net/http2"
+	"golang.org/x/net/http2/h2c"
 
 	"github.com/andydunstall/piko/pkg/auth"
 	"github.com/andydunstall/piko/pkg/log"
@@ -42,11 +44,17 @@ func NewServer(
 	httpProxy := NewHTTPProxy(upstreams, proxyConfig.Timeout, logger)
 
 	router := gin.New()
+
+	var handler http.Handler = router
+	if proxyConfig.H2C {
+		handler = h2c.NewHandler(handler, &http2.Server{})
+	}
+
 	s := &Server{
 		httpProxy: httpProxy,
 		tcpProxy:  NewTCPProxy(upstreams, httpProxy, logger),
 		httpServer: &http.Server{
-			Handler:           router,
+			Handler:           handler,
 			TLSConfig:         tlsConfig,
 			ReadTimeout:       proxyConfig.HTTP.ReadTimeout,
 			ReadHeaderTimeout: proxyConfig.HTTP.ReadHeaderTimeout,
