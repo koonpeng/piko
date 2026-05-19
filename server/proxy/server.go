@@ -26,6 +26,8 @@ type Server struct {
 
 	httpServer *http.Server
 
+	endpointHeader string
+
 	logger log.Logger
 }
 
@@ -55,7 +57,8 @@ func NewServer(
 			MaxHeaderBytes:    proxyConfig.HTTP.MaxHeaderBytes,
 			ErrorLog:          logger.StdLogger(zapcore.WarnLevel),
 		},
-		logger: logger,
+		endpointHeader: proxyConfig.EndpointHeader,
+		logger:         logger,
 	}
 
 	// Recover from panics.
@@ -115,7 +118,7 @@ func (s *Server) registerRoutes(router *gin.Engine) {
 }
 
 func (s *Server) proxyHTTPRoute(c *gin.Context) {
-	endpointID := EndpointIDFromRequest(c.Request)
+	endpointID := EndpointIDFromRequest(c.Request, s.endpointHeader)
 	if endpointID == "" {
 		s.logger.Warn("request missing endpoint id")
 		c.JSON(
@@ -190,10 +193,10 @@ func (s *Server) panicRoute(c *gin.Context, err any) {
 // EndpointIDFromRequest returns the endpoint ID from the HTTP request, or an
 // empty string if no endpoint ID is specified.
 //
-// This will check both the 'x-piko-endpoint' header and 'Host' header, where
-// x-piko-endpoint takes precedence.
-func EndpointIDFromRequest(r *http.Request) string {
-	endpointID := r.Header.Get("x-piko-endpoint")
+// This will check both the given header and 'Host' header, where the given
+// header takes precedence.
+func EndpointIDFromRequest(r *http.Request, headerName string) string {
+	endpointID := r.Header.Get(headerName)
 	if endpointID != "" {
 		return endpointID
 	}

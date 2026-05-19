@@ -6,10 +6,11 @@ import (
 )
 
 type options struct {
-	join       []string
-	authConfig auth.Config
-	tls        bool
-	logger     log.Logger
+	join                []string
+	authConfig          auth.Config
+	proxyEndpointHeader string
+	tls                 bool
+	logger              log.Logger
 }
 
 type joinOption struct {
@@ -36,6 +37,17 @@ func (o authConfigOption) apply(opts *options) {
 // WithAuthConfig configures the upstream authentication config.
 func WithAuthConfig(config auth.Config) Option {
 	return authConfigOption{AuthConfig: config}
+}
+
+type proxyEndpointHeaderOption string
+
+func (o proxyEndpointHeaderOption) apply(opts *options) {
+	opts.proxyEndpointHeader = string(o)
+}
+
+// WithProxyEndpointHeader configures the proxy endpoint header.
+func WithProxyEndpointHeader(header string) Option {
+	return proxyEndpointHeaderOption(header)
 }
 
 type tlsOption bool

@@ -252,11 +252,17 @@ type ProxyConfig struct {
 	HTTP HTTPConfig `json:"http" yaml:"http"`
 
 	TLS TLSConfig `json:"tls" yaml:"tls"`
+
+	// EndpointHeader is the header used to specify the target endpoint ID.
+	EndpointHeader string `json:"endpoint_header" yaml:"endpoint_header"`
 }
 
 func (c *ProxyConfig) Validate() error {
 	if c.BindAddr == "" {
 		return fmt.Errorf("missing bind addr")
+	}
+	if c.EndpointHeader == "" {
+		return fmt.Errorf("missing endpoint header")
 	}
 	if err := c.TLS.Validate(); err != nil {
 		return fmt.Errorf("tls: %w", err)
@@ -312,6 +318,14 @@ Timeout when forwarding incoming requests to the upstream.`,
 	c.Auth.RegisterFlags(fs, "proxy")
 
 	c.TLS.RegisterFlags(fs, "proxy")
+
+	fs.StringVar(
+		&c.EndpointHeader,
+		"proxy.endpoint-header",
+		c.EndpointHeader,
+		`
+The header used to specify the target endpoint ID.`,
+	)
 }
 
 type UpstreamConfig struct {
@@ -577,6 +591,7 @@ func Default() *Config {
 				IdleTimeout:       time.Minute * 5,
 				MaxHeaderBytes:    1 << 20,
 			},
+			EndpointHeader: "x-piko-endpoint",
 		},
 		Upstream: UpstreamConfig{
 			BindAddr: ":8001",

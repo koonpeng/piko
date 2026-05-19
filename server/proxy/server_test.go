@@ -637,40 +637,40 @@ func TestEndpointIDFromRequest(t *testing.T) {
 	t.Run("host header", func(t *testing.T) {
 		endpointID := EndpointIDFromRequest(&http.Request{
 			Host: "my-endpoint.piko.com:9000",
-		})
+		}, "x-piko-endpoint")
 		assert.Equal(t, "my-endpoint", endpointID)
 	})
 
-	t.Run("x-piko-endpoint header", func(t *testing.T) {
+	t.Run("custom header", func(t *testing.T) {
 		header := make(http.Header)
-		header.Add("x-piko-endpoint", "my-endpoint")
+		header.Add("x-custom-endpoint", "my-endpoint")
 		endpointID := EndpointIDFromRequest(&http.Request{
-			// Even though the host header is provided, 'x-piko-endpoint'
+			// Even though the host header is provided, the header
 			// takes precedence.
 			Host:   "another-endpoint.piko.com:9000",
 			Header: header,
-		})
+		}, "x-custom-endpoint")
 		assert.Equal(t, "my-endpoint", endpointID)
 	})
 
 	t.Run("ip address", func(t *testing.T) {
 		endpointID := EndpointIDFromRequest(&http.Request{
 			Host: "127.0.0.1:9000",
-		})
+		}, "x-piko-endpoint")
 		assert.Equal(t, "", endpointID)
 	})
 
 	t.Run("no separator", func(t *testing.T) {
 		endpointID := EndpointIDFromRequest(&http.Request{
 			Host: "localhost:9000",
-		})
+		}, "x-piko-endpoint")
 		assert.Equal(t, "", endpointID)
 	})
 
 	t.Run("empty host", func(t *testing.T) {
 		endpointID := EndpointIDFromRequest(&http.Request{
 			Host: "",
-		})
+		}, "x-piko-endpoint")
 		assert.Equal(t, "", endpointID)
 	})
 }

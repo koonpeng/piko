@@ -91,7 +91,8 @@ listening on endpoint `foo`.
 
 To avoid having to set up a wildcard domain you can instead use the
 `x-piko-endpoint` header, such as if Piko is hosted at `piko.example.com`, you
-can send requests to endpoint `foo` using header `x-piko-endpoint: foo`.
+can send requests to endpoint `foo` using header `x-piko-endpoint: foo`. Note
+the name of this header is customizable via `proxy.endpoint-header`.
 
 ### TCP
 

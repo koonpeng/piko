@@ -17,6 +17,9 @@ type ConnectConfig struct {
 	// UpstreamURL is the server upstream URL.
 	UpstreamURL string `json:"upstream_url" yaml:"upstream_url"`
 
+	// EndpointHeader is the header used to specify the target endpoint ID.
+	EndpointHeader string `json:"endpoint_header" yaml:"endpoint_header"`
+
 	// Timeout is the timeout attempting to connect to the Piko server on
 	// boot.
 	Timeout time.Duration `json:"timeout" yaml:"timeout"`
@@ -34,6 +37,9 @@ func (c *ConnectConfig) Validate() error {
 	}
 	if _, err := url.Parse(c.UpstreamURL); err != nil {
 		return fmt.Errorf("invalid upstream url: %w", err)
+	}
+	if c.EndpointHeader == "" {
+		return fmt.Errorf("missing endpoint header")
 	}
 	if c.Timeout == 0 {
 		return fmt.Errorf("missing timeout")
@@ -61,6 +67,13 @@ Piko server upstream URL.
 
 Note Piko connects to the server with WebSockets, so will replace http/https
 with ws/wss (you can configure either).`,
+	)
+	fs.StringVar(
+		&c.EndpointHeader,
+		"connect.endpoint-header",
+		c.EndpointHeader,
+		`
+The header used to specify the target endpoint ID.`,
 	)
 
 	fs.DurationVar(
@@ -98,9 +111,10 @@ func Default() *Config {
 		Upstreams: 100,
 		Size:      1024,
 		Connect: ConnectConfig{
-			ProxyURL:    "http://localhost:8000",
-			UpstreamURL: "http://localhost:8001",
-			Timeout:     time.Second * 5,
+			ProxyURL:       "http://localhost:8000",
+			UpstreamURL:    "http://localhost:8001",
+			EndpointHeader: "x-piko-endpoint",
+			Timeout:        time.Second * 5,
 		},
 		Log: log.Config{
 			Level: "info",

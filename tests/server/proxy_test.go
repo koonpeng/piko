@@ -226,6 +226,47 @@ func TestProxy_HTTP(t *testing.T) {
 		assert.NoError(t, json.NewDecoder(resp.Body).Decode(&m))
 		assert.Equal(t, "no available upstreams", m.Error)
 	})
+
+	t.Run("custom header", func(t *testing.T) {
+		node := cluster.NewNode(cluster.WithProxyEndpointHeader("x-custom-endpoint"))
+		node.Start()
+		defer node.Stop()
+
+		// Add upstream listener with a HTTP server returning 200.
+
+		upstream := client.Upstream{
+			URL: &url.URL{
+				Scheme: "http",
+				Host:   node.UpstreamAddr(),
+			},
+		}
+		ln, err := upstream.Listen(context.TODO(), "my-endpoint")
+		assert.NoError(t, err)
+
+		server := httptest.NewUnstartedServer(http.HandlerFunc(
+			func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			},
+		))
+		server.Listener = ln
+		go server.Start()
+		defer server.Close()
+
+		// Send a request to the upstream via Piko with the custom header.
+
+		req, _ := http.NewRequest(
+			http.MethodGet,
+			"http://"+node.ProxyAddr(),
+			nil,
+		)
+		req.Header.Add("x-custom-endpoint", "my-endpoint")
+		httpClient := &http.Client{}
+		resp, err := httpClient.Do(req)
+		assert.NoError(t, err)
+		defer resp.Body.Close()
+
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+	})
 }
 
 func TestProxy_TCP(t *testing.T) {

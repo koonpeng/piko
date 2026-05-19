@@ -201,7 +201,7 @@ func (c *httpClient) request() {
 	reqBody := randomBytes(c.conf.Size)
 
 	req, _ := http.NewRequest("GET", c.conf.Connect.ProxyURL, bytes.NewReader(reqBody))
-	req.Header.Set("x-piko-endpoint", endpointID)
+	req.Header.Set(c.conf.Connect.EndpointHeader, endpointID)
 
 	resp, err := c.client.Do(req)
 	if err != nil {
