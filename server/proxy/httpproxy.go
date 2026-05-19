@@ -2,15 +2,18 @@ package proxy
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"strings"
 	"time"
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
+	"golang.org/x/net/http2"
 
 	"github.com/andydunstall/piko/pkg/log"
 	"github.com/andydunstall/piko/server/upstream"
@@ -45,18 +48,31 @@ func NewHTTPProxy(
 		logger:    logger.WithSubsystem("proxy.http"),
 	}
 
+	h1Transport := &http.Transport{
+		DialContext: rp.dialUpstream,
+		// 'connections' to the upstream are multiplexed over a single TCP
+		// connection so theres no overhead to creating new connections,
+		// therefore it doesn't make sense to keep them alive.
+		DisableKeepAlives: true,
+	}
+	h2Transport := &http2.Transport{
+		AllowHTTP: true,
+		DialTLSContext: func(ctx context.Context, network, addr string, cfg *tls.Config) (net.Conn, error) {
+			return rp.dialUpstream(ctx, network, addr)
+		},
+	}
+
+	rt := &dualRoundTripper{
+		http1: h1Transport,
+		http2: h2Transport,
+	}
+
 	rp.proxy = &httputil.ReverseProxy{
 		Director: func(req *http.Request) {
 			req.URL.Scheme = "http"
 			req.URL.Host = req.Context().Value(endpointContextKey).(string)
 		},
-		Transport: &http.Transport{
-			DialContext: rp.dialUpstream,
-			// 'connections' to the upstream are multiplexed over a single TCP
-			// connection so theres no overhead to creating new connections,
-			// therefore it doesn't make sense to keep them alive.
-			DisableKeepAlives: true,
-		},
+		Transport:    rt,
 		ErrorLog:     logger.StdLogger(zapcore.WarnLevel),
 		ErrorHandler: rp.errorHandler,
 	}
@@ -144,4 +160,21 @@ func errorResponse(w http.ResponseWriter, statusCode int, message string) error 
 		Error: message,
 	}
 	return json.NewEncoder(w).Encode(m)
+}
+
+type dualRoundTripper struct {
+	http1 *http.Transport
+	http2 *http2.Transport
+}
+
+func (d *dualRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.ProtoMajor == 2 || strings.HasPrefix(r.Header.Get("Content-Type"), "application/grpc") {
+		return d.http2.RoundTrip(r)
+	}
+	return d.http1.RoundTrip(r)
+}
+
+func (d *dualRoundTripper) CloseIdleConnections() {
+	d.http1.CloseIdleConnections()
+	d.http2.CloseIdleConnections()
 }
