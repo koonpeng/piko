@@ -5,10 +5,10 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
-	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -26,6 +26,32 @@ const (
 	upstreamContextKey
 )
 
+type h2cTransport struct {
+	*http2.Transport
+}
+
+func (t *h2cTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	res, err := t.Transport.RoundTrip(req)
+	if err == nil && res != nil && res.Body != nil {
+		res.Body = &h2cBodyWrapper{ReadCloser: res.Body, t: t.Transport}
+	}
+	return res, err
+}
+
+type h2cBodyWrapper struct {
+	io.ReadCloser
+	t *http2.Transport
+}
+
+// Close closes the response body and then closes all idle connections on the
+// underlying http2.Transport. This ensures that the logical HTTP/2 connection
+// is closed immediately after the request completes, simulating DisableKeepAlives=true.
+func (w *h2cBodyWrapper) Close() error {
+	err := w.ReadCloser.Close()
+	w.t.CloseIdleConnections()
+	return err
+}
+
 // HTTPProxy proxies HTTP traffic to upsteam listeners.
 type HTTPProxy struct {
 	upstreams upstream.Manager
@@ -40,6 +66,7 @@ type HTTPProxy struct {
 func NewHTTPProxy(
 	upstreams upstream.Manager,
 	timeout time.Duration,
+	h2c bool,
 	logger log.Logger,
 ) *HTTPProxy {
 	rp := &HTTPProxy{
@@ -48,23 +75,23 @@ func NewHTTPProxy(
 		logger:    logger.WithSubsystem("proxy.http"),
 	}
 
-	h1Transport := &http.Transport{
-		DialContext: rp.dialUpstream,
-		// 'connections' to the upstream are multiplexed over a single TCP
-		// connection so theres no overhead to creating new connections,
-		// therefore it doesn't make sense to keep them alive.
-		DisableKeepAlives: true,
-	}
-	h2Transport := &http2.Transport{
-		AllowHTTP: true,
-		DialTLSContext: func(ctx context.Context, network, addr string, cfg *tls.Config) (net.Conn, error) {
-			return rp.dialUpstream(ctx, network, addr)
-		},
-	}
-
-	rt := &dualRoundTripper{
-		http1: h1Transport,
-		http2: h2Transport,
+	var transport http.RoundTripper
+	if h2c {
+		t := &http2.Transport{
+			AllowHTTP: true,
+			DialTLSContext: func(ctx context.Context, network, addr string, _ *tls.Config) (net.Conn, error) {
+				return rp.dialUpstream(ctx, network, addr)
+			},
+		}
+		transport = &h2cTransport{Transport: t}
+	} else {
+		transport = &http.Transport{
+			DialContext: rp.dialUpstream,
+			// 'connections' to the upstream are multiplexed over a single TCP
+			// connection so theres no overhead to creating new connections,
+			// therefore it doesn't make sense to keep them alive.
+			DisableKeepAlives: true,
+		}
 	}
 
 	rp.proxy = &httputil.ReverseProxy{
@@ -72,7 +99,7 @@ func NewHTTPProxy(
 			req.URL.Scheme = "http"
 			req.URL.Host = req.Context().Value(endpointContextKey).(string)
 		},
-		Transport:    rt,
+		Transport:    transport,
 		ErrorLog:     logger.StdLogger(zapcore.WarnLevel),
 		ErrorHandler: rp.errorHandler,
 	}
@@ -160,21 +187,4 @@ func errorResponse(w http.ResponseWriter, statusCode int, message string) error 
 		Error: message,
 	}
 	return json.NewEncoder(w).Encode(m)
-}
-
-type dualRoundTripper struct {
-	http1 *http.Transport
-	http2 *http2.Transport
-}
-
-func (d *dualRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
-	if r.ProtoMajor == 2 || strings.HasPrefix(r.Header.Get("Content-Type"), "application/grpc") {
-		return d.http2.RoundTrip(r)
-	}
-	return d.http1.RoundTrip(r)
-}
-
-func (d *dualRoundTripper) CloseIdleConnections() {
-	d.http1.CloseIdleConnections()
-	d.http2.CloseIdleConnections()
 }

@@ -41,7 +41,7 @@ func NewServer(
 ) *Server {
 	logger = logger.WithSubsystem("proxy")
 
-	httpProxy := NewHTTPProxy(upstreams, proxyConfig.Timeout, logger)
+	httpProxy := NewHTTPProxy(upstreams, proxyConfig.Timeout, proxyConfig.H2C, logger)
 
 	router := gin.New()
 

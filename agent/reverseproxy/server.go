@@ -9,6 +9,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
+	"golang.org/x/net/http2"
+	"golang.org/x/net/http2/h2c"
 
 	"github.com/andydunstall/piko/agent/config"
 	"github.com/andydunstall/piko/pkg/log"
@@ -38,7 +40,7 @@ func NewServer(
 		proxy:  NewReverseProxy(conf, logger),
 		router: router,
 		httpServer: &http.Server{
-			Handler:  router,
+			Handler:  h2c.NewHandler(router, &http2.Server{}),
 			ErrorLog: logger.StdLogger(zapcore.WarnLevel),
 		},
 		logger: logger,
