@@ -21,6 +21,38 @@ func TestConfig_Default(t *testing.T) {
 	assert.NoError(t, conf.Validate())
 }
 
+func TestProxyConfig_Validate(t *testing.T) {
+	t.Run("valid", func(t *testing.T) {
+		conf := Default().Proxy
+		conf.EndpointURLPrefix = "/endpoints/"
+		assert.NoError(t, conf.Validate())
+	})
+
+	t.Run("empty prefix", func(t *testing.T) {
+		conf := Default().Proxy
+		conf.EndpointURLPrefix = ""
+		assert.NoError(t, conf.Validate())
+	})
+
+	t.Run("missing bind addr", func(t *testing.T) {
+		conf := Default().Proxy
+		conf.BindAddr = ""
+		assert.Error(t, conf.Validate())
+	})
+
+	t.Run("prefix missing leading slash", func(t *testing.T) {
+		conf := Default().Proxy
+		conf.EndpointURLPrefix = "endpoints/"
+		assert.Error(t, conf.Validate())
+	})
+
+	t.Run("prefix missing trailing slash", func(t *testing.T) {
+		conf := Default().Proxy
+		conf.EndpointURLPrefix = "/endpoints"
+		assert.Error(t, conf.Validate())
+	})
+}
+
 // Tests loading the server configuration from YAML.
 func TestConfig_LoadYAML(t *testing.T) {
 	yaml := `

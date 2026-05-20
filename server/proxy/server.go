@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -25,6 +26,8 @@ type Server struct {
 	tcpProxy  *TCPProxy
 
 	httpServer *http.Server
+
+	endpointURLPrefix string
 
 	logger log.Logger
 }
@@ -55,7 +58,8 @@ func NewServer(
 			MaxHeaderBytes:    proxyConfig.HTTP.MaxHeaderBytes,
 			ErrorLog:          logger.StdLogger(zapcore.WarnLevel),
 		},
-		logger: logger,
+		endpointURLPrefix: proxyConfig.EndpointURLPrefix,
+		logger:            logger,
 	}
 
 	// Recover from panics.
@@ -115,7 +119,13 @@ func (s *Server) registerRoutes(router *gin.Engine) {
 }
 
 func (s *Server) proxyHTTPRoute(c *gin.Context) {
-	endpointID := EndpointIDFromRequest(c.Request)
+	endpointID, strippedPath := s.endpointIDFromURL(c.Request.URL)
+	if endpointID != "" && strippedPath != "" {
+		c.Request.URL.Path = strippedPath
+	} else {
+		endpointID = EndpointIDFromRequest(c.Request)
+	}
+
 	if endpointID == "" {
 		s.logger.Warn("request missing endpoint id")
 		c.JSON(
@@ -185,6 +195,38 @@ func (s *Server) panicRoute(c *gin.Context, err any) {
 		zap.Any("err", err),
 	)
 	c.AbortWithStatus(http.StatusInternalServerError)
+}
+
+func (s *Server) endpointIDFromURL(u *url.URL) (string, string) {
+	if s.endpointURLPrefix == "" {
+		return "", ""
+	}
+
+	if !strings.HasPrefix(u.Path, s.endpointURLPrefix) {
+		return "", ""
+	}
+
+	path := u.Path[len(s.endpointURLPrefix):]
+	if path == "" {
+		return "", ""
+	}
+
+	// The next path segment is the endpoint ID.
+	endpointID := strings.SplitN(path, "/", 2)[0]
+	if endpointID == "" {
+		return "", ""
+	}
+
+	// Remove the prefix and endpoint ID.
+	// Such as if path is /endpoints/my-endpoint/api/resource,
+	// prefix is /endpoints/ and endpointID is my-endpoint.
+	// The rewritten path is /api/resource.
+	strippedPath := path[len(endpointID):]
+	if strippedPath == "" || strippedPath[0] != '/' {
+		strippedPath = "/" + strippedPath
+	}
+
+	return endpointID, strippedPath
 }
 
 // EndpointIDFromRequest returns the endpoint ID from the HTTP request, or an

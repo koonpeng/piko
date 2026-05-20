@@ -6,10 +6,11 @@ import (
 )
 
 type options struct {
-	join       []string
-	authConfig auth.Config
-	tls        bool
-	logger     log.Logger
+	join              []string
+	authConfig        auth.Config
+	tls               bool
+	logger            log.Logger
+	endpointURLPrefix string
 }
 
 type joinOption struct {
@@ -60,6 +61,17 @@ func (o loggerOption) apply(opts *options) {
 // WithLogger configures the logger. Defaults to no output.
 func WithLogger(logger log.Logger) Option {
 	return loggerOption{Logger: logger}
+}
+
+type endpointURLPrefixOption string
+
+func (o endpointURLPrefixOption) apply(opts *options) {
+	opts.endpointURLPrefix = string(o)
+}
+
+// WithEndpointURLPrefix configures the endpoint URL prefix.
+func WithEndpointURLPrefix(prefix string) Option {
+	return endpointURLPrefixOption(prefix)
 }
 
 type Option interface {

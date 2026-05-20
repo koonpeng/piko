@@ -41,6 +41,7 @@ func NewNode(opts ...Option) *Node {
 	conf.Proxy.Auth = options.authConfig
 	conf.Upstream.Auth = options.authConfig
 	conf.Admin.Auth = options.authConfig
+	conf.Proxy.EndpointURLPrefix = options.endpointURLPrefix
 
 	// If TLS is enabled, generate a certificate and root CA then write to a
 	// file.

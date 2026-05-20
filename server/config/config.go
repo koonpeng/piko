@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/pflag"
@@ -247,6 +248,18 @@ type ProxyConfig struct {
 	// the proxy are logged.
 	AccessLog log.AccessLogConfig `json:"access_log" yaml:"access_log"`
 
+	// EndpointURLPrefix is a URL prefix that can be used to identify the
+	// target endpoint.
+	//
+	// If the request path starts with this prefix, the next path segment is
+	// used as the endpoint ID, and the path is rewritten to remove the
+	// prefix and endpoint ID.
+	//
+	// Such as if the prefix is '/endpoints/', a request to
+	// '/endpoints/my-endpoint/api/resource' will be routed to 'my-endpoint'
+	// and the path rewritten to '/api/resource'.
+	EndpointURLPrefix string `json:"endpoint_url_prefix" yaml:"endpoint_url_prefix"`
+
 	Auth auth.Config `json:"auth" yaml:"auth"`
 
 	HTTP HTTPConfig `json:"http" yaml:"http"`
@@ -257,6 +270,14 @@ type ProxyConfig struct {
 func (c *ProxyConfig) Validate() error {
 	if c.BindAddr == "" {
 		return fmt.Errorf("missing bind addr")
+	}
+	if c.EndpointURLPrefix != "" {
+		if !strings.HasPrefix(c.EndpointURLPrefix, "/") {
+			return fmt.Errorf("endpoint URL prefix must start with /")
+		}
+		if !strings.HasSuffix(c.EndpointURLPrefix, "/") {
+			return fmt.Errorf("endpoint URL prefix must end with /")
+		}
 	}
 	if err := c.TLS.Validate(); err != nil {
 		return fmt.Errorf("tls: %w", err)
@@ -306,6 +327,22 @@ Timeout when forwarding incoming requests to the upstream.`,
 	)
 
 	c.AccessLog.RegisterFlags(fs, "proxy")
+
+	fs.StringVar(
+		&c.EndpointURLPrefix,
+		"proxy.endpoint-url-prefix",
+		c.EndpointURLPrefix,
+		`
+A URL prefix that can be used to identify the target endpoint.
+
+If the request path starts with this prefix, the next path segment is used
+as the endpoint ID, and the path is rewritten to remove the prefix and
+endpoint ID.
+
+Such as if the prefix is '/endpoints/', a request to
+'/endpoints/my-endpoint/api/resource' will be routed to 'my-endpoint'
+and the path rewritten to '/api/resource'.`,
+	)
 
 	c.HTTP.RegisterFlags(fs, "proxy")
 
